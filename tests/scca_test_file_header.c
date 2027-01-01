@@ -416,6 +416,179 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libscca_file_header functions with invalid values
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_file_header_invalid_values(
+     void )
+{
+	uint8_t header_data[ 84 ]          = { 17, 0, 0, 0, 'S', 'C', 'C', 'X' };
+	uint16_t utf16_string[ 32 ]        = { 0 };
+	uint8_t utf8_string[ 32 ]          = { 0 };
+
+	libcerror_error_t *error           = NULL;
+	libscca_file_header_t *file_header = NULL;
+	size_t string_size                 = 1;
+	int result                         = 0;
+
+	/* The signature is invalid
+	 */
+	result = libscca_file_header_initialize(
+	          &file_header,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_file_header_read_data(
+	          file_header,
+	          header_data,
+	          84,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_file_header_free(
+	          &file_header,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* The file header is missing
+	 */
+	result = libscca_file_header_read_data_stream(
+	          NULL,
+	          NULL,
+	          NULL,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_file_header_get_utf8_executable_filename_size(
+	          NULL,
+	          &string_size,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_file_header_get_utf8_executable_filename(
+	          NULL,
+	          utf8_string,
+	          32,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_file_header_get_utf16_executable_filename_size(
+	          NULL,
+	          &string_size,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_file_header_get_utf16_executable_filename(
+	          NULL,
+	          utf16_string,
+	          32,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	SCCA_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_header != NULL )
+	{
+		libscca_file_header_free(
+		 &file_header,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
 /* The main program
@@ -448,6 +621,10 @@ int main(
 	 scca_test_file_header_read_data );
 
 	/* TODO add tests for libscca_file_header_read_data_stream */
+
+	SCCA_TEST_RUN(
+	 "libscca_file_header_invalid_values",
+	 scca_test_file_header_invalid_values );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 

@@ -242,6 +242,55 @@ RUN_TEST_BINARIES(
   [SKIP_TOOLS_TESTS],
   [tools_getopt tools_info_handle tools_output tools_path_string tools_sccainput tools_signal])
 
+dnl This test program runs the main function of sccainfo, which prints output
+AT_SETUP([scca_test_tools_sccainfo])
+
+AT_SKIP_IF([test -n "${SKIP_TOOLS_TESTS}"])
+
+AT_CHECK([ath_fn_run_test_binary scca_test_tools_sccainfo], [0], [ignore], [ignore])
+
+AT_CLEANUP
+
+AT_SETUP([sccainfo options and arguments])
+
+AT_SKIP_IF([test -n "${SKIP_TOOLS_TESTS}"])
+
+AT_CHECK([ath_fn_run_sccatools_binary sccainfo -h], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Usage: sccainfo" stdout], [0], [ignore])
+
+AT_CHECK([ath_fn_run_sccatools_binary sccainfo -V], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Copyright" stdout], [0], [ignore])
+
+AT_CHECK([ath_fn_run_sccatools_binary sccainfo], [1], [stdout], [stderr])
+AT_CHECK([grep -c "Missing source file." stderr], [0], [ignore])
+
+AT_CHECK([ath_fn_run_sccatools_binary sccainfo -Z], [1], [stdout], [stderr])
+AT_CHECK([grep -c "Invalid argument: -Z" stderr], [0], [ignore])
+
+AT_CHECK([ath_fn_run_sccatools_binary sccainfo nonexistent.pf], [1], [stdout], [stderr])
+AT_CHECK([grep -c "Unable to open source file." stderr], [0], [ignore])
+
+AT_CLEANUP
+
+AT_SETUP([sccainfo with generated input])
+
+AT_SKIP_IF([test -n "${SKIP_TOOLS_TESTS}"])
+
+dnl A version 17 file of which all file information values are 0
+AT_CHECK([printf '\021\000\000\000SCCA' > generated.pf && dd if=/dev/zero bs=1 count=144 2>/dev/null >> generated.pf])
+
+AT_CHECK([ath_fn_run_sccatools_binary sccainfo -v generated.pf], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Format version.*: 17" stdout], [0], [ignore])
+AT_CHECK([grep -c "Number of volumes.*: 0" stdout], [0], [ignore])
+
+dnl A file with an unsupported format version
+AT_CHECK([printf '\022\000\000\000SCCA' > unsupported.pf && dd if=/dev/zero bs=1 count=144 2>/dev/null >> unsupported.pf])
+
+AT_CHECK([ath_fn_run_sccatools_binary sccainfo unsupported.pf], [1], [stdout], [stderr])
+AT_CHECK([grep -c "Unable to open source file." stderr], [0], [ignore])
+
+AT_CLEANUP
+
 RUN_TEST_SCCATOOL_AND_COMPARE_STDOUT(
   [sccainfo],
   [sccainfo],

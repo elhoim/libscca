@@ -21,12 +21,14 @@
 
 #include <common.h>
 #include <memory.h>
+#include <system_string.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
 #include <stdlib.h>
 #endif
 
+#include "scca_test_function_hooks.h"
 #include "scca_test_libcerror.h"
 #include "scca_test_libscca.h"
 #include "scca_test_macros.h"
@@ -411,6 +413,204 @@ on_error:
 	return( 0 );
 }
 
+#if !defined( HAVE_WIDE_SYSTEM_CHARACTER )
+
+/* Tests the path_string_copy_from_file_entry_path function with a path that is not valid UTF-8
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_tools_path_string_copy_from_invalid_file_entry_path(
+     void )
+{
+	system_character_t file_entry_path[ 3 ] = { 'a', (system_character_t) 0xff, 0 };
+
+	libcerror_error_t *error                = NULL;
+	system_character_t *path                = NULL;
+	size_t path_size                        = 0;
+	int result                              = 0;
+
+	result = path_string_copy_from_file_entry_path(
+	          &path,
+	          &path_size,
+	          file_entry_path,
+	          2,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "path",
+	 path );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( path != NULL )
+	{
+		memory_free(
+		 path );
+	}
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#if defined( SCCA_TEST_FUNCTION_HOOKS )
+
+/* Tests the path_string_copy_from_file_entry_path function with snprintf failing
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_tools_path_string_copy_from_file_entry_path_with_snprintf_errors(
+     void )
+{
+	/* A control character and the line separator U+2028
+	 */
+	const system_character_t *file_entry_paths[ 2 ] = { "\x01", "\xe2\x80\xa8" };
+	size_t file_entry_path_lengths[ 2 ]             = { 1, 3 };
+
+	libcerror_error_t *error                        = NULL;
+	system_character_t *path                        = NULL;
+	size_t path_size                                = 0;
+	int result                                      = 0;
+	int test_number                                 = 0;
+
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		scca_test_snprintf_attempts_before_fail = 0;
+
+		result = path_string_copy_from_file_entry_path(
+		          &path,
+		          &path_size,
+		          file_entry_paths[ test_number ],
+		          file_entry_path_lengths[ test_number ],
+		          &error );
+
+		if( scca_test_snprintf_attempts_before_fail != -1 )
+		{
+			scca_test_snprintf_attempts_before_fail = -1;
+
+			memory_free(
+			 path );
+
+			path = NULL;
+		}
+		else
+		{
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			SCCA_TEST_ASSERT_IS_NULL(
+			 "path",
+			 path );
+
+			SCCA_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( path != NULL )
+	{
+		memory_free(
+		 path );
+	}
+	return( 0 );
+}
+
+#endif /* defined( SCCA_TEST_FUNCTION_HOOKS ) */
+
+/* Tests the path_string_copy_from_file_entry_path function with a surrogate and an undefined character
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_tools_path_string_copy_from_file_entry_path_with_unprintable_characters(
+     void )
+{
+	/* The UTF-8 encoded surrogate U+D800 and undefined character U+FDD0
+	 */
+	const system_character_t *file_entry_path = "\xed\xa0\x80\xef\xb7\x90";
+
+	libcerror_error_t *error                  = NULL;
+	system_character_t *path                  = NULL;
+	size_t path_size                          = 0;
+	int result                                = 0;
+
+	result = path_string_copy_from_file_entry_path(
+	          &path,
+	          &path_size,
+	          file_entry_path,
+	          6,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "path",
+	 path );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = system_string_compare(
+	          path,
+	          "\\U0000d800\\U0000fdd0",
+	          21 );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	memory_free(
+	 path );
+
+	return( 1 );
+
+on_error:
+	if( path != NULL )
+	{
+		memory_free(
+		 path );
+	}
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* !defined( HAVE_WIDE_SYSTEM_CHARACTER ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -429,6 +629,26 @@ int main(
 	SCCA_TEST_RUN(
 	 "path_string_copy_from_file_entry_path",
 	 scca_test_tools_path_string_copy_from_file_entry_path )
+
+#if !defined( HAVE_WIDE_SYSTEM_CHARACTER )
+
+	SCCA_TEST_RUN(
+	 "path_string_copy_from_file_entry_path",
+	 scca_test_tools_path_string_copy_from_invalid_file_entry_path );
+
+#if defined( SCCA_TEST_FUNCTION_HOOKS )
+
+	SCCA_TEST_RUN(
+	 "path_string_copy_from_file_entry_path",
+	 scca_test_tools_path_string_copy_from_file_entry_path_with_snprintf_errors );
+
+#endif /* defined( SCCA_TEST_FUNCTION_HOOKS ) */
+
+	SCCA_TEST_RUN(
+	 "path_string_copy_from_file_entry_path",
+	 scca_test_tools_path_string_copy_from_file_entry_path_with_unprintable_characters );
+
+#endif /* !defined( HAVE_WIDE_SYSTEM_CHARACTER ) */
 
 	return( EXIT_SUCCESS );
 

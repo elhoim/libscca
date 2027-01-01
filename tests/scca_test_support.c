@@ -884,6 +884,186 @@ on_error:
 	return( 0 );
 }
 
+#if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
+
+/* Tests the libscca_check_file_signature_file_io_handle function with a file IO handle that fails
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_check_file_signature_file_io_handle_with_io_errors(
+     void )
+{
+	uint8_t signature_data[ 8 ]      = { 17, 0, 0, 0, 'S', 'C', 'C', 'A' };
+	int operations[ 5 ]              = {
+		SCCA_TEST_FILE_IO_OPERATION_IS_OPEN,
+		SCCA_TEST_FILE_IO_OPERATION_OPEN,
+		SCCA_TEST_FILE_IO_OPERATION_SEEK,
+		SCCA_TEST_FILE_IO_OPERATION_READ,
+		SCCA_TEST_FILE_IO_OPERATION_CLOSE };
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	int operation_index              = 0;
+	int result                       = 0;
+
+	for( operation_index = 0;
+	     operation_index < 5;
+	     operation_index++ )
+	{
+		result = scca_test_initialize_failing_file_io_handle(
+		          &file_io_handle,
+		          signature_data,
+		          8,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		scca_test_file_io_failing_operation    = operations[ operation_index ];
+		scca_test_file_io_attempts_before_fail = 0;
+
+		result = libscca_check_file_signature_file_io_handle(
+		          file_io_handle,
+		          &error );
+
+		scca_test_file_io_failing_operation    = SCCA_TEST_FILE_IO_OPERATION_NONE;
+		scca_test_file_io_attempts_before_fail = -1;
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libbfio_handle_free(
+		          &file_io_handle,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	scca_test_file_io_failing_operation    = SCCA_TEST_FILE_IO_OPERATION_NONE;
+	scca_test_file_io_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+#if defined( HAVE_SCCA_TEST_MEMORY )
+
+/* Tests the libscca_check_file_signature function with malloc failing
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_check_file_signature_with_memory_errors(
+     const system_character_t *source )
+{
+	char narrow_source[ 256 ];
+
+	libcerror_error_t *error = NULL;
+	int attempt              = 0;
+	int has_failed           = 0;
+	int result               = 0;
+
+	/* Initialize test
+	 */
+	result = scca_test_get_narrow_source(
+	          source,
+	          narrow_source,
+	          256,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Fail every allocation in turn
+	 */
+	for( attempt = 0;
+	     attempt < 64;
+	     attempt++ )
+	{
+		scca_test_malloc_attempts_before_fail = attempt;
+
+		result = libscca_check_file_signature(
+		          narrow_source,
+		          &error );
+
+		has_failed = ( scca_test_malloc_attempts_before_fail == -1 );
+
+		scca_test_malloc_attempts_before_fail = -1;
+
+		if( has_failed == 0 )
+		{
+			break;
+		}
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "has_failed",
+	 has_failed,
+	 0 );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_SCCA_TEST_MEMORY ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1011,6 +1191,21 @@ int main(
 	 "libscca_check_file_signature_file_io_handle",
 	 scca_test_check_file_signature_file_io_handle,
 	 source );
+
+	SCCA_TEST_RUN(
+	 "libscca_check_file_signature_file_io_handle",
+	 scca_test_check_file_signature_file_io_handle_with_io_errors );
+
+#if defined( HAVE_SCCA_TEST_MEMORY )
+
+	if( source != NULL )
+	{
+		SCCA_TEST_RUN_WITH_ARGS(
+		 "libscca_check_file_signature",
+		 scca_test_check_file_signature_with_memory_errors,
+		 source );
+	}
+#endif /* defined( HAVE_SCCA_TEST_MEMORY ) */
 
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
 

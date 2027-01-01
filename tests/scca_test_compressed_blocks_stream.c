@@ -576,6 +576,159 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libscca_compressed_blocks_stream_initialize function with invalid compressed blocks lists
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_compressed_blocks_stream_initialize_with_invalid_list(
+     void )
+{
+	libcerror_error_t *error                    = NULL;
+	libfdata_list_t *compressed_blocks_list     = NULL;
+	libfdata_stream_t *compressed_blocks_stream = NULL;
+	uint8_t *invalid_list                       = NULL;
+	int result                                  = 0;
+
+	/* A list that only consists of 0-byte values has no elements array
+	 */
+	invalid_list = (uint8_t *) memory_allocate(
+	                            sizeof( uint8_t ) * 512 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "invalid_list",
+	 invalid_list );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memory_set(
+	  invalid_list,
+	  0,
+	  sizeof( uint8_t ) * 512 ) );
+
+	result = libscca_compressed_blocks_stream_initialize(
+	          &compressed_blocks_stream,
+	          (libfdata_list_t *) invalid_list,
+	          NULL,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "compressed_blocks_stream",
+	 compressed_blocks_stream );
+
+	memory_free(
+	 invalid_list );
+
+	invalid_list = NULL;
+
+	/* A list with an element that was not set has no mapped size
+	 */
+	result = libfdata_list_initialize(
+	          &compressed_blocks_list,
+	          NULL,
+	          NULL,
+	          NULL,
+	          (int (*)(intptr_t *, intptr_t *, libfdata_list_element_t *, libfdata_cache_t *, int, off64_t, size64_t, uint32_t, uint8_t, libcerror_error_t **)) &libscca_compressed_block_read_element_data,
+	          NULL,
+	          LIBFDATA_DATA_HANDLE_FLAG_NON_MANAGED,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_list_resize(
+	          compressed_blocks_list,
+	          1,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_compressed_blocks_stream_initialize(
+	          &compressed_blocks_stream,
+	          compressed_blocks_list,
+	          NULL,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "compressed_blocks_stream",
+	 compressed_blocks_stream );
+
+	result = libfdata_list_free(
+	          &compressed_blocks_list,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( compressed_blocks_stream != NULL )
+	{
+		libfdata_stream_free(
+		 &compressed_blocks_stream,
+		 NULL );
+	}
+	if( invalid_list != NULL )
+	{
+		memory_free(
+		 invalid_list );
+	}
+	if( compressed_blocks_list != NULL )
+	{
+		libfdata_list_free(
+		 &compressed_blocks_list,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
 /* The main program
@@ -598,6 +751,10 @@ int main(
 	SCCA_TEST_RUN(
 	 "libscca_compressed_blocks_stream_initialize",
 	 scca_test_compressed_blocks_stream_initialize );
+
+	SCCA_TEST_RUN(
+	 "libscca_compressed_blocks_stream_initialize",
+	 scca_test_compressed_blocks_stream_initialize_with_invalid_list );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 

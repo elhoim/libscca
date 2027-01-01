@@ -135,6 +135,98 @@ int fclose(
 	         stream ) );
 }
 
+static int (*scca_test_real_setvbuf)( FILE *, char *, int, size_t ) = NULL;
+int scca_test_setvbuf_attempts_before_fail                           = -1;
+
+/* Custom setvbuf for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns 0 on success or non-zero on error
+ */
+int setvbuf(
+     FILE *stream,
+     char *buffer,
+     int mode,
+     size_t size )
+{
+	if( scca_test_real_setvbuf == NULL )
+	{
+		scca_test_real_setvbuf = dlsym(
+		                          RTLD_NEXT,
+		                          "setvbuf" );
+
+		if( scca_test_real_setvbuf == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( scca_test_setvbuf_attempts_before_fail == 0 )
+	{
+		scca_test_setvbuf_attempts_before_fail = -1;
+
+		return( -1 );
+	}
+	else if( scca_test_setvbuf_attempts_before_fail > 0 )
+	{
+		scca_test_setvbuf_attempts_before_fail--;
+	}
+	return( scca_test_real_setvbuf(
+	         stream,
+	         buffer,
+	         mode,
+	         size ) );
+}
+
+static int (*scca_test_real_vsnprintf)( char *, size_t, const char *, va_list ) = NULL;
+int scca_test_snprintf_attempts_before_fail                                     = -1;
+
+/* Custom snprintf for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns the number of characters printed or -1 on error
+ */
+int snprintf(
+     char *string,
+     size_t size,
+     const char *format,
+     ... )
+{
+	va_list argument_list;
+
+	int result = 0;
+
+	if( scca_test_real_vsnprintf == NULL )
+	{
+		scca_test_real_vsnprintf = dlsym(
+		                            RTLD_NEXT,
+		                            "vsnprintf" );
+
+		if( scca_test_real_vsnprintf == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( scca_test_snprintf_attempts_before_fail == 0 )
+	{
+		scca_test_snprintf_attempts_before_fail = -1;
+
+		return( -1 );
+	}
+	else if( scca_test_snprintf_attempts_before_fail > 0 )
+	{
+		scca_test_snprintf_attempts_before_fail--;
+	}
+	va_start( argument_list, format );
+
+	result = scca_test_real_vsnprintf(
+	          string,
+	          size,
+	          format,
+	          argument_list );
+
+	va_end( argument_list );
+
+	return( result );
+}
+
 #if defined( HAVE_SIGNAL_H )
 
 /* The type of a signal handler function

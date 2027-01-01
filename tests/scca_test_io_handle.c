@@ -40,8 +40,11 @@
 #include "scca_test_unused.h"
 
 #include "../libscca/libscca_definitions.h"
+#include "../libscca/libscca_file_metrics.h"
+#include "../libscca/libscca_filename_strings.h"
 #include "../libscca/libscca_io_handle.h"
 #include "../libscca/libscca_libcdata.h"
+#include "../libscca/libscca_volume_information.h"
 
 #if defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT )
 
@@ -1155,6 +1158,937 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libscca_io_handle_read_volumes_information function with invalid values
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_io_handle_read_volumes_information_invalid_values(
+     void )
+{
+	/* The offset and value of a patch, the volumes information size,
+	 * the number of volumes and the expected result
+	 */
+	uint32_t patches[ 14 ][ 5 ] = {
+		/* Unpatched */
+		{ 36, 0, 96, 1, 1 },
+		/* Smaller than a volume information entry */
+		{ 36, 0, 32, 1, 0 },
+		/* The second volume information entry exceeds the data */
+		{ 36, 0, 64, 2, 0 },
+		/* Device path size exceeds the data */
+		{ 4, 49, 96, 1, 0 },
+		/* Device path offset exceeds the data */
+		{ 0, 200, 96, 1, 0 },
+		/* Device path exceeds the data */
+		{ 0, 90, 96, 1, 0 },
+		/* File references offset exceeds the data */
+		{ 20, 200, 96, 1, 0 },
+		/* File references size too small */
+		{ 24, 4, 96, 1, 0 },
+		/* File references size exceeds the data */
+		{ 24, 200, 96, 1, 0 },
+		/* File references exceed the data */
+		{ 20, 84, 96, 1, 0 },
+		/* Number of file references exceeds the file references size */
+		{ 52, 2, 96, 1, 0 },
+		/* Directory strings array offset exceeds the data */
+		{ 28, 200, 96, 1, 0 },
+		/* Number of directory strings exceeds the data */
+		{ 32, 9, 96, 1, 0 },
+		/* Directory string size exceeds the data */
+		{ 64, 15, 96, 1, 0 } };
+
+	uint8_t volumes_data[ 96 ];
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcdata_array_t *volumes_array  = NULL;
+	libcerror_error_t *error         = NULL;
+	libfdata_stream_t *data_stream   = NULL;
+	libscca_io_handle_t *io_handle   = NULL;
+	int number_of_entries            = 0;
+	int patch_index                  = 0;
+	int result                       = 0;
+	int segment_index                = 0;
+
+	result = libscca_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	io_handle->format_version = 17;
+
+	for( patch_index = 0;
+	     patch_index < 14;
+	     patch_index++ )
+	{
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "memset_result",
+		 memory_set(
+		  volumes_data,
+		  0,
+		  96 ) );
+
+		/* A version 17 volume information entry followed by a device path
+		 * of 4 characters, 1 file reference and 2 directory strings
+		 */
+		if( patches[ patch_index ][ 3 ] == 1 )
+		{
+			volumes_data[ 0 ]  = 40;
+			volumes_data[ 4 ]  = 4;
+			volumes_data[ 20 ] = 48;
+			volumes_data[ 24 ] = 16;
+			volumes_data[ 28 ] = 64;
+			volumes_data[ 32 ] = 2;
+			volumes_data[ 40 ] = 'D';
+			volumes_data[ 48 ] = 3;
+			volumes_data[ 52 ] = 1;
+			volumes_data[ 64 ] = 1;
+			volumes_data[ 66 ] = 'A';
+		}
+		byte_stream_copy_from_uint32_little_endian(
+		 &( volumes_data[ patches[ patch_index ][ 0 ] ] ),
+		 patches[ patch_index ][ 1 ] );
+
+		result = scca_test_open_file_io_handle(
+		          &file_io_handle,
+		          volumes_data,
+		          96,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libcdata_array_initialize(
+		          &volumes_array,
+		          0,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libfdata_stream_initialize(
+		          &data_stream,
+		          NULL,
+		          NULL,
+		          NULL,
+		          NULL,
+		          &libscca_io_handle_read_segment_data,
+		          NULL,
+		          &libscca_io_handle_seek_segment_offset,
+		          0,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libfdata_stream_append_segment(
+		          data_stream,
+		          &segment_index,
+		          0,
+		          0,
+		          96,
+		          0,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libscca_io_handle_read_volumes_information(
+		          io_handle,
+		          data_stream,
+		          file_io_handle,
+		          0,
+		          patches[ patch_index ][ 2 ],
+		          patches[ patch_index ][ 3 ],
+		          volumes_array,
+		          &error );
+
+		if( patches[ patch_index ][ 4 ] != 0 )
+		{
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			SCCA_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		else
+		{
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			result = libcerror_error_matches(
+			          error,
+			          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			          LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libcdata_array_get_number_of_entries(
+		          volumes_array,
+		          &number_of_entries,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		/* With 2 volumes the first one is read before the error
+		 */
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "number_of_entries",
+		 number_of_entries,
+		 (int) ( ( patches[ patch_index ][ 4 ] != 0 ) || ( patches[ patch_index ][ 3 ] == 2 ) ) );
+
+		result = libcdata_array_free(
+		          &volumes_array,
+		          (int (*)(intptr_t **, libcerror_error_t **)) &libscca_internal_volume_information_free,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfdata_stream_free(
+		          &data_stream,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = scca_test_close_file_io_handle(
+		          &file_io_handle,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+	}
+	result = libscca_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volumes_array != NULL )
+	{
+		libcdata_array_free(
+		 &volumes_array,
+		 (int (*)(intptr_t **, libcerror_error_t **)) &libscca_internal_volume_information_free,
+		 NULL );
+	}
+	if( data_stream != NULL )
+	{
+		libfdata_stream_free(
+		 &data_stream,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libscca_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libscca_io_handle read functions with sizes and reads that fail
+ * and with more entries than initially fit in the arrays
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_io_handle_read_errors(
+     void )
+{
+	uint8_t buffer[ 4 ] = { 'S', 'C', 'C', 'A' };
+
+	int (*entry_free_function)( intptr_t **, libcerror_error_t ** ) = NULL;
+
+	libbfio_handle_t *file_io_handle             = NULL;
+	libcdata_array_t *array                      = NULL;
+	libcerror_error_t *error                     = NULL;
+	libfdata_stream_t *data_stream               = NULL;
+	libscca_filename_strings_t *filename_strings = NULL;
+	libscca_io_handle_t *io_handle               = NULL;
+	uint8_t *data                                = NULL;
+	ssize_t read_count                           = 0;
+	int number_of_entries                        = 0;
+	int result                                   = 0;
+	int segment_index                            = 0;
+
+	data = (uint8_t *) memory_allocate(
+	                    sizeof( uint8_t ) * 40 * 256 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "data",
+	 data );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memory_set(
+	  data,
+	  0,
+	  sizeof( uint8_t ) * 40 * 256 ) );
+
+	result = libscca_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	io_handle->format_version = 17;
+
+	/* A file that is too small to contain a header
+	 */
+	result = scca_test_open_file_io_handle(
+	          &file_io_handle,
+	          buffer,
+	          4,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_io_handle_read_compressed_file_header(
+	          io_handle,
+	          file_io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+	          LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	result = scca_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* A segment data size that exceeds the maximum
+	 */
+	read_count = libscca_io_handle_read_segment_data(
+	              NULL,
+	              NULL,
+	              0,
+	              0,
+	              buffer,
+	              (size_t) SSIZE_MAX + 1,
+	              0,
+	              0,
+	              &error );
+
+	SCCA_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+	          LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	result = scca_test_open_file_io_handle(
+	          &file_io_handle,
+	          data,
+	          40 * 256,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_initialize(
+	          &data_stream,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          &libscca_io_handle_read_segment_data,
+	          NULL,
+	          &libscca_io_handle_seek_segment_offset,
+	          0,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_append_segment(
+	          data_stream,
+	          &segment_index,
+	          0,
+	          0,
+	          40 * 256,
+	          0,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* A trace chain array that exceeds the data
+	 */
+	result = libscca_io_handle_read_trace_chain_array(
+	          io_handle,
+	          data_stream,
+	          file_io_handle,
+	          ( 40 * 256 ) - 4,
+	          2,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_SCCA_TEST_MEMORY )
+
+	scca_test_malloc_attempts_before_fail = 0;
+
+	result = libscca_io_handle_read_trace_chain_array(
+	          io_handle,
+	          data_stream,
+	          file_io_handle,
+	          0,
+	          2,
+	          &error );
+
+	if( scca_test_malloc_attempts_before_fail != -1 )
+	{
+		scca_test_malloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_SCCA_TEST_MEMORY ) */
+
+	/* 256 volumes of which all values are 0
+	 */
+	entry_free_function = (int (*)(intptr_t **, libcerror_error_t **)) &libscca_internal_volume_information_free;
+
+	result = libcdata_array_initialize(
+	          &array,
+	          0,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_io_handle_read_volumes_information(
+	          io_handle,
+	          data_stream,
+	          file_io_handle,
+	          0,
+	          40 * 256,
+	          256,
+	          array,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdata_array_get_number_of_entries(
+	          array,
+	          &number_of_entries,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_entries",
+	 number_of_entries,
+	 256 );
+
+	result = libcdata_array_free(
+	          &array,
+	          entry_free_function,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#if defined( HAVE_SCCA_TEST_MEMORY )
+
+	/* With realloc failing while the volumes array grows
+	 */
+	result = libcdata_array_initialize(
+	          &array,
+	          0,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	scca_test_realloc_attempts_before_fail = 0;
+
+	result = libscca_io_handle_read_volumes_information(
+	          io_handle,
+	          data_stream,
+	          file_io_handle,
+	          0,
+	          40 * 256,
+	          256,
+	          array,
+	          &error );
+
+	if( scca_test_realloc_attempts_before_fail != -1 )
+	{
+		scca_test_realloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libcdata_array_free(
+	          &array,
+	          entry_free_function,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#endif /* defined( HAVE_SCCA_TEST_MEMORY ) */
+
+	/* 256 file metrics entries of which all values are 0, referring to 1 filename
+	 */
+	entry_free_function = (int (*)(intptr_t **, libcerror_error_t **)) &libscca_internal_file_metrics_free;
+
+	result = libscca_filename_strings_initialize(
+	          &filename_strings,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_filename_strings_read_data(
+	          filename_strings,
+	          buffer,
+	          4,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdata_array_initialize(
+	          &array,
+	          0,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_io_handle_read_file_metrics_array(
+	          io_handle,
+	          data_stream,
+	          file_io_handle,
+	          0,
+	          256,
+	          filename_strings,
+	          array,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdata_array_get_number_of_entries(
+	          array,
+	          &number_of_entries,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_entries",
+	 number_of_entries,
+	 256 );
+
+#if defined( HAVE_SCCA_TEST_MEMORY )
+
+	/* With realloc failing while the file metrics array grows
+	 */
+	result = libcdata_array_free(
+	          &array,
+	          entry_free_function,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libcdata_array_initialize(
+	          &array,
+	          0,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	scca_test_realloc_attempts_before_fail = 0;
+
+	result = libscca_io_handle_read_file_metrics_array(
+	          io_handle,
+	          data_stream,
+	          file_io_handle,
+	          0,
+	          256,
+	          filename_strings,
+	          array,
+	          &error );
+
+	if( scca_test_realloc_attempts_before_fail != -1 )
+	{
+		scca_test_realloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_SCCA_TEST_MEMORY ) */
+
+	result = libcdata_array_free(
+	          &array,
+	          entry_free_function,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_filename_strings_free(
+	          &filename_strings,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_free(
+	          &data_stream,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = scca_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	memory_free(
+	 data );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( array != NULL )
+	{
+		libcdata_array_free(
+		 &array,
+		 entry_free_function,
+		 NULL );
+	}
+	if( filename_strings != NULL )
+	{
+		libscca_filename_strings_free(
+		 &filename_strings,
+		 NULL );
+	}
+	if( data_stream != NULL )
+	{
+		libfdata_stream_free(
+		 &data_stream,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libscca_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( data != NULL )
+	{
+		memory_free(
+		 data );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
 /* The main program
@@ -1193,6 +2127,14 @@ int main(
 	SCCA_TEST_RUN(
 	 "libscca_io_handle_read_sections",
 	 scca_test_io_handle_read_sections );
+
+	SCCA_TEST_RUN(
+	 "libscca_io_handle_read_volumes_information",
+	 scca_test_io_handle_read_volumes_information_invalid_values );
+
+	SCCA_TEST_RUN(
+	 "libscca_io_handle_read_file_metrics_array",
+	 scca_test_io_handle_read_errors );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 

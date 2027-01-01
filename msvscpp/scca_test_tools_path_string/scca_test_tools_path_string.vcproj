@@ -180,6 +180,10 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\scca_test_function_hooks.c"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\scca_test_tools_path_string.c"
 				>
 			</File>
@@ -191,6 +195,10 @@
 			>
 			<File
 				RelativePath="..\..\sccatools\path_string.h"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\scca_test_function_hooks.h"
 				>
 			</File>
 			<File

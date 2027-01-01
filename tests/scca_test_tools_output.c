@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #endif
 
+#include "scca_test_function_hooks.h"
 #include "scca_test_libcerror.h"
 #include "scca_test_macros.h"
 #include "scca_test_unused.h"
@@ -60,6 +61,30 @@ int scca_test_tools_output_initialize(
 	SCCA_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+	/* Test error cases
+	 */
+	result = sccatools_output_initialize(
+	          -1,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+	          LIBCERROR_ARGUMENT_ERROR_UNSUPPORTED_VALUE );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
 
 	return( 1 );
 
@@ -204,6 +229,62 @@ on_error:
 	return( 0 );
 }
 
+#if defined( SCCA_TEST_FUNCTION_HOOKS )
+
+/* Tests the sccatools_output_initialize function with setvbuf failing
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_tools_output_initialize_with_setvbuf_errors(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+	int test_number          = 0;
+
+	/* Test setvbuf failing for stdout and stderr
+	 */
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		scca_test_setvbuf_attempts_before_fail = test_number;
+
+		result = sccatools_output_initialize(
+		          _IONBF,
+		          &error );
+
+		if( scca_test_setvbuf_attempts_before_fail != -1 )
+		{
+			scca_test_setvbuf_attempts_before_fail = -1;
+		}
+		else
+		{
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			SCCA_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( SCCA_TEST_FUNCTION_HOOKS ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -234,6 +315,14 @@ int main(
 	SCCA_TEST_RUN(
 	 "sccatools_output_version_detailed_fprint",
 	 scca_test_tools_output_version_detailed_fprint );
+
+#if defined( SCCA_TEST_FUNCTION_HOOKS )
+
+	SCCA_TEST_RUN(
+	 "sccatools_output_initialize",
+	 scca_test_tools_output_initialize_with_setvbuf_errors );
+
+#endif /* defined( SCCA_TEST_FUNCTION_HOOKS ) */
 
 	return( EXIT_SUCCESS );
 

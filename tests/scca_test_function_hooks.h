@@ -55,7 +55,11 @@ extern int scca_test_fclose_attempts_before_fail;
 
 extern int scca_test_fprintf_attempts_before_fail;
 
+extern int scca_test_setvbuf_attempts_before_fail;
+
 extern int scca_test_signal_attempts_before_fail;
+
+extern int scca_test_snprintf_attempts_before_fail;
 
 #endif /* defined( SCCA_TEST_FUNCTION_HOOKS ) */
 

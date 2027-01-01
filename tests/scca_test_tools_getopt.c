@@ -20,6 +20,7 @@
  */
 
 #include <common.h>
+#include <file_stream.h>
 #include <memory.h>
 #include <narrow_string.h>
 #include <types.h>
@@ -328,6 +329,115 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the sccatools_getopt_wrapped_fprint and sccatools_getopt_usage_fprint
+ * functions with values at the limits
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_tools_getopt_fprint_limits(
+     void )
+{
+	sccatools_option_t options[ 1 ] = {
+		{ 0, "an_argument_name_that_is_by_itself_longer_than_the_maximum_line_length_of_80_characters", "the argument" } };
+
+	char buffer[ 512 ];
+
+	FILE *stream       = NULL;
+	size_t read_count  = 0;
+	long stream_offset = 0;
+
+	stream = tmpfile();
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	/* A maximum line length or start line index out of bounds prints nothing
+	 */
+	sccatools_getopt_wrapped_fprint(
+	 stream,
+	 0,
+	 0,
+	 "",
+	 "text",
+	 4 );
+
+	sccatools_getopt_wrapped_fprint(
+	 stream,
+	 80,
+	 -1,
+	 "",
+	 "text",
+	 4 );
+
+	sccatools_getopt_wrapped_fprint(
+	 stream,
+	 80,
+	 80,
+	 "",
+	 "text",
+	 4 );
+
+	stream_offset = ftell(
+	                 stream );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "stream_offset",
+	 (int) stream_offset,
+	 0 );
+
+	/* A positional argument that does not fit on the usage line
+	 */
+	sccatools_getopt_usage_fprint(
+	 stream,
+	 "sccatest",
+	 NULL,
+	 options,
+	 1 );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 fseek(
+	  stream,
+	  0,
+	  SEEK_SET ),
+	 0 );
+
+	read_count = file_stream_read(
+	              stream,
+	              buffer,
+	              511 );
+
+	buffer[ read_count ] = 0;
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 narrow_string_compare(
+	  buffer,
+	  "Usage: sccatest",
+	  15 ),
+	 0 );
+
+	/* The argument is printed on a line after the program name
+	 */
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 (int) ( ( buffer[ 15 ] == '\n' ) || ( buffer[ 15 ] == '\r' ) ),
+	 1 );
+
+	fclose(
+	 stream );
+
+	return( 1 );
+
+on_error:
+	if( stream != NULL )
+	{
+		fclose(
+		 stream );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -354,6 +464,10 @@ int main(
 	SCCA_TEST_RUN(
 	 "sccatools_getopt_get_options_string",
 	 scca_test_tools_getopt_get_options_string );
+
+	SCCA_TEST_RUN(
+	 "sccatools_getopt_usage_fprint",
+	 scca_test_tools_getopt_fprint_limits );
 
 	return( EXIT_SUCCESS );
 
