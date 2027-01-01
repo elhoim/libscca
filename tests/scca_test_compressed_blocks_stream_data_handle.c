@@ -913,6 +913,221 @@ on_error:
 	return( 0 );
 }
 
+/* Reads an element that has no value or a compressed block that is smaller than its mapped size
+ * Callback for the compressed blocks list, the data handle is the compressed block data size
+ * Returns 1 if successful or -1 on error
+ */
+int scca_test_compressed_blocks_stream_data_handle_read_element_data(
+     intptr_t *data_handle,
+     intptr_t *file_io_handle,
+     libfdata_list_element_t *element,
+     libfdata_cache_t *cache,
+     int file_io_pool_entry SCCA_TEST_ATTRIBUTE_UNUSED,
+     off64_t offset SCCA_TEST_ATTRIBUTE_UNUSED,
+     size64_t size SCCA_TEST_ATTRIBUTE_UNUSED,
+     uint32_t flags SCCA_TEST_ATTRIBUTE_UNUSED,
+     uint8_t read_flags SCCA_TEST_ATTRIBUTE_UNUSED,
+     libcerror_error_t **error )
+{
+	libscca_compressed_block_t *compressed_block = NULL;
+
+	SCCA_TEST_UNREFERENCED_PARAMETER( file_io_pool_entry )
+	SCCA_TEST_UNREFERENCED_PARAMETER( offset )
+	SCCA_TEST_UNREFERENCED_PARAMETER( size )
+	SCCA_TEST_UNREFERENCED_PARAMETER( flags )
+	SCCA_TEST_UNREFERENCED_PARAMETER( read_flags )
+
+	if( *( (size_t *) data_handle ) != 0 )
+	{
+		if( libscca_compressed_block_initialize(
+		     &compressed_block,
+		     *( (size_t *) data_handle ),
+		     error ) != 1 )
+		{
+			return( -1 );
+		}
+	}
+	if( libfdata_list_element_set_element_value(
+	     element,
+	     file_io_handle,
+	     cache,
+	     (intptr_t *) compressed_block,
+	     (int (*)(intptr_t **, libcerror_error_t **)) &libscca_compressed_block_free,
+	     LIBFDATA_LIST_ELEMENT_VALUE_FLAG_MANAGED,
+	     error ) != 1 )
+	{
+		libscca_compressed_block_free(
+		 &compressed_block,
+		 NULL );
+
+		return( -1 );
+	}
+	return( 1 );
+}
+
+/* Tests the libscca_compressed_blocks_stream_data_handle_read_segment_data function
+ * with invalid compressed blocks
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_compressed_blocks_stream_data_handle_read_invalid_block(
+     void )
+{
+	uint8_t segment_data[ 8 ]                                   = { 0 };
+	size_t block_sizes[ 2 ]                                     = { 0, 4 };
+
+	libcerror_error_t *error                                    = NULL;
+	libfcache_cache_t *compressed_blocks_cache                  = NULL;
+	libfdata_list_t *compressed_blocks_list                     = NULL;
+	libscca_compressed_blocks_stream_data_handle_t *data_handle = NULL;
+	ssize_t read_count                                          = 0;
+	int element_index                                           = 0;
+	int result                                                  = 0;
+	int test_number                                             = 0;
+
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		result = libfdata_list_initialize(
+		          &compressed_blocks_list,
+		          (intptr_t *) &( block_sizes[ test_number ] ),
+		          NULL,
+		          NULL,
+		          (int (*)(intptr_t *, intptr_t *, libfdata_list_element_t *, libfdata_cache_t *, int, off64_t, size64_t, uint32_t, uint8_t, libcerror_error_t **)) &scca_test_compressed_blocks_stream_data_handle_read_element_data,
+		          NULL,
+		          LIBFDATA_DATA_HANDLE_FLAG_NON_MANAGED,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfdata_list_append_element_with_mapped_size(
+		          compressed_blocks_list,
+		          &element_index,
+		          0,
+		          0,
+		          8,
+		          LIBFDATA_RANGE_FLAG_IS_COMPRESSED,
+		          8,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfcache_cache_initialize(
+		          &compressed_blocks_cache,
+		          1,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libscca_compressed_blocks_stream_data_handle_initialize(
+		          &data_handle,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		data_handle->compressed_blocks_list  = compressed_blocks_list;
+		data_handle->compressed_blocks_cache = compressed_blocks_cache;
+
+		/* The offset is beyond the size of the compressed block
+		 */
+		data_handle->current_offset = 6;
+
+		read_count = libscca_compressed_blocks_stream_data_handle_read_segment_data(
+		              data_handle,
+		              NULL,
+		              0,
+		              0,
+		              segment_data,
+		              8,
+		              0,
+		              0,
+		              &error );
+
+		SCCA_TEST_ASSERT_EQUAL_SSIZE(
+		 "read_count",
+		 read_count,
+		 (ssize_t) -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT64(
+		 "data_handle->current_offset",
+		 (int64_t) data_handle->current_offset,
+		 (int64_t) 6 );
+
+		result = libscca_compressed_blocks_stream_data_handle_free(
+		          &data_handle,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfdata_list_free(
+		          &compressed_blocks_list,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfcache_cache_free(
+		          &compressed_blocks_cache,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( data_handle != NULL )
+	{
+		libscca_compressed_blocks_stream_data_handle_free(
+		 &data_handle,
+		 NULL );
+	}
+	if( compressed_blocks_list != NULL )
+	{
+		libfdata_list_free(
+		 &compressed_blocks_list,
+		 NULL );
+	}
+	if( compressed_blocks_cache != NULL )
+	{
+		libfcache_cache_free(
+		 &compressed_blocks_cache,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
 /* The main program
@@ -947,6 +1162,10 @@ int main(
 	SCCA_TEST_RUN(
 	 "libscca_compressed_blocks_stream_data_handle_seek_segment_offset",
 	 scca_test_compressed_blocks_stream_data_handle_seek_segment_offset );
+
+	SCCA_TEST_RUN(
+	 "libscca_compressed_blocks_stream_data_handle_read_segment_data",
+	 scca_test_compressed_blocks_stream_data_handle_read_invalid_block );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 

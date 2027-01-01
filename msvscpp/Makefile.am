@@ -32,6 +32,7 @@ MSVSCPP_FILES = \
 	scca_test_tools_info_handle/scca_test_tools_info_handle.vcproj \
 	scca_test_tools_output/scca_test_tools_output.vcproj \
 	scca_test_tools_path_string/scca_test_tools_path_string.vcproj \
+	scca_test_tools_sccainfo/scca_test_tools_sccainfo.vcproj \
 	scca_test_tools_signal/scca_test_tools_signal.vcproj \
 	scca_test_volume_information/scca_test_volume_information.vcproj \
 	sccainfo/sccainfo.vcproj \

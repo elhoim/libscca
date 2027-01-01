@@ -58,6 +58,30 @@ int scca_test_close_file_io_handle(
      libbfio_handle_t **file_io_handle,
      libcerror_error_t **error );
 
+/* The operations of a failing file IO handle that can be made to fail
+ */
+enum SCCA_TEST_FILE_IO_OPERATIONS
+{
+	SCCA_TEST_FILE_IO_OPERATION_NONE	= 0,
+	SCCA_TEST_FILE_IO_OPERATION_OPEN	= 1,
+	SCCA_TEST_FILE_IO_OPERATION_CLOSE	= 2,
+	SCCA_TEST_FILE_IO_OPERATION_READ	= 3,
+	SCCA_TEST_FILE_IO_OPERATION_SEEK	= 4,
+	SCCA_TEST_FILE_IO_OPERATION_IS_OPEN	= 5,
+	SCCA_TEST_FILE_IO_OPERATION_GET_SIZE	= 6,
+	SCCA_TEST_FILE_IO_OPERATION_FREE	= 7
+};
+
+extern int scca_test_file_io_failing_operation;
+
+extern int scca_test_file_io_attempts_before_fail;
+
+int scca_test_initialize_failing_file_io_handle(
+     libbfio_handle_t **file_io_handle,
+     const uint8_t *data,
+     size_t data_size,
+     libcerror_error_t **error );
+
 #if defined( __cplusplus )
 }
 #endif

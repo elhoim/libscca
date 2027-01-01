@@ -830,6 +830,244 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libscca_compressed_block_read_element_data function with values that fail
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_compressed_block_read_element_data_errors(
+     void )
+{
+	uint8_t uncompressed_data[ 64 ]  = { 0 };
+	int mapped_sizes[ 3 ]            = { 0, 64, 64 };
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libfcache_cache_t *cache         = NULL;
+	libfdata_list_element_t *element = NULL;
+	libfdata_list_t *list            = NULL;
+	libscca_io_handle_t *io_handle   = NULL;
+	uint8_t *compressed_data         = NULL;
+	size_t compressed_data_size      = 0;
+	int element_index                = 0;
+	int result                       = 0;
+	int test_number                  = 0;
+
+	compressed_data = scca_test_data_compress_lzxpress_huffman(
+	                   uncompressed_data,
+	                   64,
+	                   &compressed_data_size,
+	                   &error );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "compressed_data",
+	 compressed_data );
+
+	result = libscca_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	io_handle->file_type = LIBSCCA_FILE_TYPE_COMPRESSED_WINDOWS10;
+
+	result = scca_test_open_file_io_handle(
+	          &file_io_handle,
+	          compressed_data,
+	          compressed_data_size,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfcache_cache_initialize(
+	          &cache,
+	          1,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test with a mapped size of 0, with compressed data that is cut short
+	 * and without a cache
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		result = libfdata_list_initialize(
+		          &list,
+		          NULL,
+		          NULL,
+		          NULL,
+		          (int (*)(intptr_t *, intptr_t *, libfdata_list_element_t *, libfdata_cache_t *, int, off64_t, size64_t, uint32_t, uint8_t, libcerror_error_t **)) &libscca_compressed_block_read_element_data,
+		          NULL,
+		          LIBFDATA_DATA_HANDLE_FLAG_NON_MANAGED,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfdata_list_append_element_with_mapped_size(
+		          list,
+		          &element_index,
+		          0,
+		          0,
+		          (size64_t) compressed_data_size,
+		          LIBFDATA_RANGE_FLAG_IS_COMPRESSED,
+		          (size64_t) mapped_sizes[ test_number ],
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfdata_list_get_list_element_by_index(
+		          list,
+		          0,
+		          &element,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libscca_compressed_block_read_element_data(
+		          io_handle,
+		          file_io_handle,
+		          element,
+		          (libfdata_cache_t *) ( ( test_number == 2 ) ? NULL : cache ),
+		          0,
+		          0,
+		          (size64_t) ( ( test_number == 1 ) ? 200 : compressed_data_size ),
+		          LIBFDATA_RANGE_FLAG_IS_COMPRESSED,
+		          0,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfdata_list_free(
+		          &list,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = libfcache_cache_free(
+	          &cache,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = scca_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	memory_free(
+	 compressed_data );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( list != NULL )
+	{
+		libfdata_list_free(
+		 &list,
+		 NULL );
+	}
+	if( cache != NULL )
+	{
+		libfcache_cache_free(
+		 &cache,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libscca_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( compressed_data != NULL )
+	{
+		memory_free(
+		 compressed_data );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
 /* The main program
@@ -860,6 +1098,10 @@ int main(
 	SCCA_TEST_RUN(
 	 "libscca_compressed_block_read",
 	 scca_test_compressed_block_read );
+
+	SCCA_TEST_RUN(
+	 "libscca_compressed_block_read_element_data",
+	 scca_test_compressed_block_read_element_data_errors );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 

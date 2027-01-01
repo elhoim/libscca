@@ -1240,6 +1240,42 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libscca_internal_volume_information_free function without a reference
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_volume_information_internal_free_without_reference(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+
+	result = libscca_internal_volume_information_free(
+	          NULL,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
 /* The main program
@@ -1262,6 +1298,10 @@ int main(
 	SCCA_TEST_RUN(
 	 "libscca_volume_information_initialize",
 	 scca_test_volume_information_initialize );
+
+	SCCA_TEST_RUN(
+	 "libscca_internal_volume_information_free",
+	 scca_test_volume_information_internal_free_without_reference );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 

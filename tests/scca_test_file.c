@@ -20,6 +20,7 @@
  */
 
 #include <common.h>
+#include <byte_stream.h>
 #include <file_stream.h>
 #include <memory.h>
 #include <narrow_string.h>
@@ -36,11 +37,16 @@
 #include "scca_test_getopt.h"
 #include "scca_test_libbfio.h"
 #include "scca_test_libcerror.h"
+#include "scca_test_libfcache.h"
+#include "scca_test_libfdata.h"
 #include "scca_test_libscca.h"
 #include "scca_test_macros.h"
 #include "scca_test_memory.h"
 
 #include "../libscca/libscca_file.h"
+#include "../libscca/libscca_compressed_block.h"
+#include "../libscca/libscca_file_metrics.h"
+#include "../libscca/libscca_volume_information.h"
 
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER ) && SIZEOF_WCHAR_T != 2 && SIZEOF_WCHAR_T != 4
 #error Unsupported size of wchar_t
@@ -1891,6 +1897,1703 @@ on_error:
 	}
 	return( 0 );
 }
+
+/* Tests opening a file from data with patched section offsets and sizes
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_file_open_read_patched_data(
+     void )
+{
+	/* Patches of a version 17 file: 2 offset and value pairs, the expected error
+	 * domain and code, where 0 represents that the open succeeds, and the expected
+	 * number of filenames and volumes
+	 */
+	uint32_t patches[ 15 ][ 8 ] = {
+		/* No filename strings and volumes information offsets */
+		{ 84 + 16, 0, 84 + 24, 0, 0, 0, 0, 0 },
+		/* No volumes information offset */
+		{ 84 + 24, 0, 84 + 24, 0, 0, 0, 2, 0 },
+		/* No metrics array offset */
+		{ 84 + 0, 0, 84 + 0, 0, 0, 0, 2, 1 },
+		/* Invalid file header signature, detected before the file header is read */
+		{ 4, 0, 4, 0, LIBCERROR_ERROR_DOMAIN_RUNTIME, LIBCERROR_RUNTIME_ERROR_UNSUPPORTED_VALUE, 0, 0 },
+		/* Unsupported format version */
+		{ 0, 18, 0, 18, LIBCERROR_ERROR_DOMAIN_ARGUMENTS, LIBCERROR_ARGUMENT_ERROR_UNSUPPORTED_VALUE, 0, 0 },
+		/* Metrics array offset before end of file information */
+		{ 84 + 0, 1, 84 + 0, 1, LIBCERROR_ERROR_DOMAIN_RUNTIME, LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS, 0, 0 },
+		/* Number of file metrics entries out of bounds */
+		{ 84 + 4, 0x00ffffffUL, 84 + 4, 0x00ffffffUL, LIBCERROR_ERROR_DOMAIN_RUNTIME, LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS, 0, 0 },
+		/* Trace chain array offset before end of metrics array */
+		{ 84 + 8, 1, 84 + 8, 1, LIBCERROR_ERROR_DOMAIN_RUNTIME, LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS, 0, 0 },
+		/* Filename strings offset before end of metrics array */
+		{ 84 + 8, 0, 84 + 16, 160, LIBCERROR_ERROR_DOMAIN_RUNTIME, LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS, 0, 0 },
+		/* Filename strings size exceeds volumes information offset, the strings
+		 * are 120 bytes of size
+		 */
+		{ 84 + 20, 122, 84 + 20, 122, LIBCERROR_ERROR_DOMAIN_RUNTIME, LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS, 0, 0 },
+		/* Filename strings size exceeds the file size, without volumes information */
+		{ 84 + 20, 0x1000, 84 + 24, 0, LIBCERROR_ERROR_DOMAIN_RUNTIME, LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS, 0, 0 },
+		/* Filename strings size of 0 */
+		{ 84 + 20, 0, 84 + 20, 0, LIBCERROR_ERROR_DOMAIN_ARGUMENTS, LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS, 0, 0 },
+		/* Volumes information offset exceeds the file size */
+		{ 84 + 24, 0x1000, 84 + 24, 0x1000, LIBCERROR_ERROR_DOMAIN_RUNTIME, LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS, 0, 0 },
+		/* Volumes information size exceeds the file size */
+		{ 84 + 32, 0x1000, 84 + 32, 0x1000, LIBCERROR_ERROR_DOMAIN_RUNTIME, LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS, 0, 0 },
+		/* Number of volumes of 0 */
+		{ 84 + 28, 0, 84 + 28, 0, LIBCERROR_ERROR_DOMAIN_ARGUMENTS, LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS, 0, 0 } };
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libscca_file_t *file             = NULL;
+	uint8_t *file_data               = NULL;
+	size_t file_data_size            = 0;
+	int number_of_filenames          = 0;
+	int number_of_volumes            = 0;
+	int patch_index                  = 0;
+	int result                       = 0;
+
+	result = libscca_file_initialize(
+	          &file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	for( patch_index = 0;
+	     patch_index < 15;
+	     patch_index++ )
+	{
+		file_data = scca_test_data_generate_prefetch_file(
+		             SCCA_TEST_PREFETCH_VARIANT_V17,
+		             0,
+		             &file_data_size,
+		             &error );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "file_data",
+		 file_data );
+
+		byte_stream_copy_from_uint32_little_endian(
+		 &( file_data[ patches[ patch_index ][ 0 ] ] ),
+		 patches[ patch_index ][ 1 ] );
+
+		byte_stream_copy_from_uint32_little_endian(
+		 &( file_data[ patches[ patch_index ][ 2 ] ] ),
+		 patches[ patch_index ][ 3 ] );
+
+		result = scca_test_open_file_io_handle(
+		          &file_io_handle,
+		          file_data,
+		          file_data_size,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libscca_file_open_file_io_handle(
+		          file,
+		          file_io_handle,
+		          LIBSCCA_OPEN_READ,
+		          &error );
+
+		if( patches[ patch_index ][ 4 ] == 0 )
+		{
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			SCCA_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			result = libscca_file_get_number_of_filenames(
+			          file,
+			          &number_of_filenames,
+			          &error );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "number_of_filenames",
+			 number_of_filenames,
+			 (int) patches[ patch_index ][ 6 ] );
+
+			result = libscca_file_get_number_of_volumes(
+			          file,
+			          &number_of_volumes,
+			          &error );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "number_of_volumes",
+			 number_of_volumes,
+			 (int) patches[ patch_index ][ 7 ] );
+
+			result = libscca_file_close(
+			          file,
+			          &error );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 0 );
+		}
+		else
+		{
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			result = libcerror_error_matches(
+			          error,
+			          (int) patches[ patch_index ][ 4 ],
+			          (int) patches[ patch_index ][ 5 ] );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = scca_test_close_file_io_handle(
+		          &file_io_handle,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		memory_free(
+		 file_data );
+
+		file_data = NULL;
+	}
+	result = libscca_file_free(
+	          &file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file != NULL )
+	{
+		libscca_file_free(
+		 &file,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( file_data != NULL )
+	{
+		memory_free(
+		 file_data );
+	}
+	return( 0 );
+}
+
+/* Tests opening and closing a file with a file IO handle that fails
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_file_open_file_io_handle_with_io_errors(
+     void )
+{
+	int operations[ 5 ]              = {
+		SCCA_TEST_FILE_IO_OPERATION_OPEN,
+		SCCA_TEST_FILE_IO_OPERATION_READ,
+		SCCA_TEST_FILE_IO_OPERATION_SEEK,
+		SCCA_TEST_FILE_IO_OPERATION_IS_OPEN,
+		SCCA_TEST_FILE_IO_OPERATION_GET_SIZE };
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libscca_file_t *file             = NULL;
+	uint8_t *file_data               = NULL;
+	size_t file_data_size            = 0;
+	int attempt                      = 0;
+	int compressed                   = 0;
+	int has_failed                   = 0;
+	int number_of_failures           = 0;
+	int number_of_filenames          = 0;
+	int number_of_volumes            = 0;
+	int operation_index              = 0;
+	int result                       = 0;
+
+	result = libscca_file_initialize(
+	          &file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( compressed = 0;
+	     compressed <= 1;
+	     compressed++ )
+	{
+		file_data = scca_test_data_generate_prefetch_file(
+		             SCCA_TEST_PREFETCH_VARIANT_V30_1,
+		             compressed,
+		             &file_data_size,
+		             &error );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "file_data",
+		 file_data );
+
+		for( operation_index = 0;
+		     operation_index < 5;
+		     operation_index++ )
+		{
+			number_of_failures = 0;
+
+			/* Fail every call of the operation in turn until the open succeeds
+			 */
+			for( attempt = 0;
+			     attempt < 256;
+			     attempt++ )
+			{
+				result = scca_test_initialize_failing_file_io_handle(
+				          &file_io_handle,
+				          file_data,
+				          file_data_size,
+				          &error );
+
+				SCCA_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				scca_test_file_io_failing_operation    = operations[ operation_index ];
+				scca_test_file_io_attempts_before_fail = attempt;
+
+				result = libscca_file_open_file_io_handle(
+				          file,
+				          file_io_handle,
+				          LIBSCCA_OPEN_READ,
+				          &error );
+
+				has_failed = ( scca_test_file_io_attempts_before_fail == -1 );
+
+				scca_test_file_io_failing_operation    = SCCA_TEST_FILE_IO_OPERATION_NONE;
+				scca_test_file_io_attempts_before_fail = -1;
+
+				if( has_failed != 0 )
+				{
+					number_of_failures++;
+
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					SCCA_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+
+					/* A file IO handle opened by the library was closed again
+					 */
+					result = libbfio_handle_is_open(
+					          file_io_handle,
+					          &error );
+
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 0 );
+
+					/* The values that were read before the failure were removed
+					 */
+					result = libscca_file_get_number_of_filenames(
+					          file,
+					          &number_of_filenames,
+					          &error );
+
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "number_of_filenames",
+					 number_of_filenames,
+					 0 );
+
+					result = libscca_file_get_number_of_volumes(
+					          file,
+					          &number_of_volumes,
+					          &error );
+
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "number_of_volumes",
+					 number_of_volumes,
+					 0 );
+
+					result = libscca_file_close(
+					          file,
+					          &error );
+
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					libcerror_error_free(
+					 &error );
+				}
+				else
+				{
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					SCCA_TEST_ASSERT_IS_NULL(
+					 "error",
+					 error );
+
+					result = libscca_file_close(
+					          file,
+					          &error );
+
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 0 );
+				}
+				result = libbfio_handle_free(
+				          &file_io_handle,
+				          &error );
+
+				SCCA_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				if( has_failed == 0 )
+				{
+					break;
+				}
+			}
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "has_failed",
+			 has_failed,
+			 0 );
+
+			SCCA_TEST_ASSERT_GREATER_THAN_INT(
+			 "number_of_failures",
+			 number_of_failures,
+			 0 );
+		}
+		memory_free(
+		 file_data );
+
+		file_data = NULL;
+	}
+	result = libscca_file_free(
+	          &file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	scca_test_file_io_failing_operation    = SCCA_TEST_FILE_IO_OPERATION_NONE;
+	scca_test_file_io_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file != NULL )
+	{
+		libscca_file_free(
+		 &file,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( file_data != NULL )
+	{
+		memory_free(
+		 file_data );
+	}
+	return( 0 );
+}
+
+/* Tests closing a file with a file IO handle or internal values that fail
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_file_close_errors(
+     void )
+{
+	libbfio_handle_t *file_io_handle       = NULL;
+	libcdata_array_t *array                = NULL;
+	libcerror_error_t *error               = NULL;
+	libscca_file_t *file                   = NULL;
+	libscca_filename_strings_t *strings    = NULL;
+	libscca_internal_file_t *internal_file = NULL;
+	libscca_io_handle_t *io_handle         = NULL;
+	uint8_t *file_data                     = NULL;
+	size_t file_data_size                  = 0;
+	int result                             = 0;
+	int test_number                        = 0;
+
+	file_data = scca_test_data_generate_prefetch_file(
+	             SCCA_TEST_PREFETCH_VARIANT_V17,
+	             0,
+	             &file_data_size,
+	             &error );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "file_data",
+	 file_data );
+
+	for( test_number = 0;
+	     test_number < 7;
+	     test_number++ )
+	{
+		result = libscca_file_initialize(
+		          &file,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		internal_file = (libscca_internal_file_t *) file;
+
+		result = scca_test_initialize_failing_file_io_handle(
+		          &file_io_handle,
+		          file_data,
+		          file_data_size,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libscca_file_open_file_io_handle(
+		          file,
+		          file_io_handle,
+		          LIBSCCA_OPEN_READ,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		if( test_number <= 1 )
+		{
+			/* Fail to close the file IO handle that was opened by the library
+			 */
+			scca_test_file_io_failing_operation    = SCCA_TEST_FILE_IO_OPERATION_CLOSE;
+			scca_test_file_io_attempts_before_fail = 0;
+		}
+		else if( test_number == 2 )
+		{
+			/* Fail to free the file IO handle as if it was created by the library,
+			 * which also frees the file IO handle
+			 */
+			internal_file->file_io_handle_created_in_library = 1;
+
+			file_io_handle = NULL;
+
+			scca_test_file_io_failing_operation    = SCCA_TEST_FILE_IO_OPERATION_FREE;
+			scca_test_file_io_attempts_before_fail = 0;
+		}
+		else if( test_number == 3 )
+		{
+			array                             = internal_file->file_metrics_array;
+			internal_file->file_metrics_array = NULL;
+		}
+		else if( test_number == 4 )
+		{
+			strings                         = internal_file->filename_strings;
+			internal_file->filename_strings = NULL;
+		}
+		else if( test_number == 5 )
+		{
+			array                        = internal_file->volumes_array;
+			internal_file->volumes_array = NULL;
+		}
+		else if( test_number == 6 )
+		{
+			io_handle                = internal_file->io_handle;
+			internal_file->io_handle = NULL;
+		}
+		if( test_number == 1 )
+		{
+			/* libscca_file_free closes the file and propagates the failure
+			 */
+			result = libscca_file_free(
+			          &file,
+			          &error );
+		}
+		else
+		{
+			result = libscca_file_close(
+			          file,
+			          &error );
+		}
+		scca_test_file_io_failing_operation    = SCCA_TEST_FILE_IO_OPERATION_NONE;
+		scca_test_file_io_attempts_before_fail = -1;
+
+		/* Restore the values that were removed so they are freed
+		 */
+		if( test_number == 3 )
+		{
+			internal_file->file_metrics_array = array;
+		}
+		else if( test_number == 4 )
+		{
+			internal_file->filename_strings = strings;
+		}
+		else if( test_number == 5 )
+		{
+			internal_file->volumes_array = array;
+		}
+		else if( test_number == 6 )
+		{
+			internal_file->io_handle = io_handle;
+		}
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		if( test_number != 1 )
+		{
+			result = libscca_file_free(
+			          &file,
+			          &error );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "file",
+		 file );
+
+		if( file_io_handle != NULL )
+		{
+			result = libbfio_handle_free(
+			          &file_io_handle,
+			          &error );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+	memory_free(
+	 file_data );
+
+	return( 1 );
+
+on_error:
+	scca_test_file_io_failing_operation    = SCCA_TEST_FILE_IO_OPERATION_NONE;
+	scca_test_file_io_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file != NULL )
+	{
+		libscca_file_free(
+		 &file,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( file_data != NULL )
+	{
+		memory_free(
+		 file_data );
+	}
+	return( 0 );
+}
+
+/* Tests the functions of a file with missing or already set internal values
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_file_internal_value_errors(
+     void )
+{
+	libcerror_error_t *error               = NULL;
+	libscca_file_t *file                   = NULL;
+	libscca_internal_file_t *internal_file = NULL;
+	libscca_io_handle_t *io_handle         = NULL;
+	uint64_t value_64bit                   = 1;
+	uint32_t value_32bit                   = 1;
+	int result                             = 0;
+	int test_number                        = 0;
+
+	result = libscca_file_initialize(
+	          &file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_file = (libscca_internal_file_t *) file;
+
+	/* Without file information
+	 */
+	result = libscca_file_get_last_run_time(
+	          file,
+	          0,
+	          &value_64bit,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	          LIBCERROR_RUNTIME_ERROR_VALUE_MISSING );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_file_get_run_count(
+	          file,
+	          &value_32bit,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	          LIBCERROR_RUNTIME_ERROR_VALUE_MISSING );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	/* With values already set, the pointers are not dereferenced
+	 */
+	for( test_number = 0;
+	     test_number < 4;
+	     test_number++ )
+	{
+		internal_file->compressed_blocks_list  = ( test_number == 0 ) ? (libfdata_list_t *) &value_32bit : NULL;
+		internal_file->compressed_blocks_cache = ( test_number == 1 ) ? (libfcache_cache_t *) &value_32bit : NULL;
+		internal_file->file_header             = ( test_number == 2 ) ? (libscca_file_header_t *) &value_32bit : NULL;
+		internal_file->file_information        = ( test_number == 3 ) ? (libscca_file_information_t *) &value_32bit : NULL;
+
+		result = libscca_file_open_read(
+		          internal_file,
+		          NULL,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		/* Opening for reading also fails on the missing file IO handle
+		 */
+		result = libcerror_error_matches(
+		          error,
+		          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		          LIBCERROR_RUNTIME_ERROR_VALUE_ALREADY_SET );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		libcerror_error_free(
+		 &error );
+	}
+	internal_file->file_information = NULL;
+
+	/* Without IO handle
+	 */
+	io_handle                = internal_file->io_handle;
+	internal_file->io_handle = NULL;
+
+	result = libscca_file_signal_abort(
+	          file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	          LIBCERROR_RUNTIME_ERROR_VALUE_MISSING );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_file_open_read(
+	          internal_file,
+	          NULL,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	          LIBCERROR_RUNTIME_ERROR_VALUE_MISSING );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_file_get_format_version(
+	          file,
+	          &value_32bit,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	          LIBCERROR_RUNTIME_ERROR_VALUE_MISSING );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The file information is not dereferenced
+	 */
+	internal_file->file_information = (libscca_file_information_t *) &value_32bit;
+
+	result = libscca_file_get_last_run_time(
+	          file,
+	          0,
+	          &value_64bit,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	          LIBCERROR_RUNTIME_ERROR_VALUE_MISSING );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_file->file_information = NULL;
+	internal_file->io_handle        = io_handle;
+	io_handle                       = NULL;
+
+	SCCA_TEST_ASSERT_EQUAL_UINT32(
+	 "value_32bit",
+	 value_32bit,
+	 (uint32_t) 1 );
+
+	SCCA_TEST_ASSERT_EQUAL_UINT64(
+	 "value_64bit",
+	 value_64bit,
+	 (uint64_t) 1 );
+
+	/* Opening a file for reading resets an earlier abort
+	 */
+	result = libscca_file_signal_abort(
+	          file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libscca_file_open_read(
+	          internal_file,
+	          NULL,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+	          LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "abort",
+	 internal_file->io_handle->abort,
+	 0 );
+
+	/* Without file IO handle
+	 */
+	result = libscca_file_open_file_io_handle(
+	          file,
+	          NULL,
+	          LIBSCCA_OPEN_READ,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+	          LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Without access flags
+	 */
+	result = libscca_file_open(
+	          file,
+	          "test.pf",
+	          0,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+	          LIBCERROR_ARGUMENT_ERROR_UNSUPPORTED_VALUE );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_file_free(
+	          &file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file != NULL )
+	{
+		/* Restore the values that were replaced so they are freed
+		 */
+		internal_file = (libscca_internal_file_t *) file;
+
+		internal_file->compressed_blocks_list  = NULL;
+		internal_file->compressed_blocks_cache = NULL;
+		internal_file->file_header             = NULL;
+		internal_file->file_information        = NULL;
+
+		if( io_handle != NULL )
+		{
+			internal_file->io_handle = io_handle;
+		}
+		libscca_file_free(
+		 &file,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Fails to free a value
+ * Callback for the compressed blocks list, cache and data stream
+ * Returns -1
+ */
+int scca_test_file_free_value_with_error(
+     intptr_t **value,
+     libcerror_error_t **error )
+{
+	*value = NULL;
+
+	libcerror_error_set(
+	 error,
+	 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+	 "scca_test_file_free_value_with_error: unable to free value." );
+
+	return( -1 );
+}
+
+/* Tests the libscca_file_close and libscca_file_free functions with values that cannot be freed
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_file_free_errors(
+     void )
+{
+	libbfio_handle_t *file_io_handle                          = NULL;
+	libcerror_error_t *error                                  = NULL;
+	libscca_file_t *file                                      = NULL;
+	libscca_internal_file_t *internal_file                    = NULL;
+	libscca_internal_volume_information_t *volume_information = NULL;
+	uint8_t *file_data                                        = NULL;
+	size_t file_data_size                                     = 0;
+	int dummy_value                                           = 0;
+	int entry_index                                           = 0;
+	int result                                                = 0;
+	int test_number                                           = 0;
+
+	file_data = scca_test_data_generate_prefetch_file(
+	             SCCA_TEST_PREFETCH_VARIANT_V30_1,
+	             1,
+	             &file_data_size,
+	             &error );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "file_data",
+	 file_data );
+
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		result = libscca_file_initialize(
+		          &file,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		internal_file = (libscca_internal_file_t *) file;
+
+		result = scca_test_open_file_io_handle(
+		          &file_io_handle,
+		          file_data,
+		          file_data_size,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libscca_file_open_file_io_handle(
+		          file,
+		          file_io_handle,
+		          LIBSCCA_OPEN_READ,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		/* Replace the compressed blocks list, cache or data stream with one
+		 * that has a value that cannot be freed
+		 */
+		if( test_number == 0 )
+		{
+			result = libfdata_list_free(
+			          &( internal_file->compressed_blocks_list ),
+			          &error );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			SCCA_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			result = libfdata_list_initialize(
+			          &( internal_file->compressed_blocks_list ),
+			          (intptr_t *) &dummy_value,
+			          &scca_test_file_free_value_with_error,
+			          NULL,
+			          (int (*)(intptr_t *, intptr_t *, libfdata_list_element_t *, libfdata_cache_t *, int, off64_t, size64_t, uint32_t, uint8_t, libcerror_error_t **)) &libscca_compressed_block_read_element_data,
+			          NULL,
+			          LIBFDATA_DATA_HANDLE_FLAG_MANAGED,
+			          &error );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			SCCA_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		else if( test_number == 1 )
+		{
+			result = libfcache_cache_set_value_by_index(
+			          internal_file->compressed_blocks_cache,
+			          0,
+			          0,
+			          0,
+			          0,
+			          (intptr_t *) &dummy_value,
+			          &scca_test_file_free_value_with_error,
+			          LIBFCACHE_CACHE_VALUE_FLAG_MANAGED,
+			          &error );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			SCCA_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		else
+		{
+			result = libfdata_stream_free(
+			          &( internal_file->uncompressed_data_stream ),
+			          &error );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			SCCA_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			result = libfdata_stream_initialize(
+			          &( internal_file->uncompressed_data_stream ),
+			          (intptr_t *) &dummy_value,
+			          &scca_test_file_free_value_with_error,
+			          NULL,
+			          NULL,
+			          &libscca_io_handle_read_segment_data,
+			          NULL,
+			          &libscca_io_handle_seek_segment_offset,
+			          LIBFDATA_DATA_HANDLE_FLAG_MANAGED,
+			          &error );
+
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			SCCA_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		result = libscca_file_close(
+		          file,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libscca_file_free(
+		          &file,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = scca_test_close_file_io_handle(
+		          &file_io_handle,
+		          &error );
+
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	memory_free(
+	 file_data );
+
+	file_data = NULL;
+
+	/* A volume information with directory strings that cannot be freed, since
+	 * the value only consists of 0-byte values
+	 */
+	result = libscca_file_initialize(
+	          &file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	internal_file = (libscca_internal_file_t *) file;
+
+	result = libscca_volume_information_initialize(
+	          (libscca_volume_information_t **) &volume_information,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	volume_information->directory_strings = (libfvalue_value_t *) memory_allocate(
+	                                                               512 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_information->directory_strings",
+	 volume_information->directory_strings );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memory_set(
+	  volume_information->directory_strings,
+	  0,
+	  512 ) );
+
+	result = libcdata_array_append_entry(
+	          internal_file->volumes_array,
+	          &entry_index,
+	          (intptr_t *) volume_information,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The volume information is now freed with the file
+	 */
+	volume_information = NULL;
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_file_free(
+	          &file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "file",
+	 file );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume_information != NULL )
+	{
+		libscca_internal_volume_information_free(
+		 &volume_information,
+		 NULL );
+	}
+	if( file != NULL )
+	{
+		libscca_file_free(
+		 &file,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( file_data != NULL )
+	{
+		memory_free(
+		 file_data );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_SCCA_TEST_MEMORY )
+
+/* Tests the libscca_file_initialize, libscca_file_open_file_io_handle and
+ * libscca_file_open functions with memory functions failing
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_file_open_with_memory_errors(
+     const system_character_t *source )
+{
+	char narrow_source[ 256 ];
+
+	/* The result of memcpy and memset is only checked when optimization is disabled
+	 */
+	int *attempts_before_fail[ 4 ]   = {
+		&scca_test_malloc_attempts_before_fail,
+		&scca_test_realloc_attempts_before_fail,
+		&scca_test_memcpy_attempts_before_fail,
+		&scca_test_memset_attempts_before_fail };
+
+#if defined( OPTIMIZATION_DISABLED )
+	int number_of_functions          = 4;
+#else
+	int number_of_functions          = 2;
+#endif
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libscca_file_t *file             = NULL;
+	uint8_t *file_data               = NULL;
+	size_t file_data_size            = 0;
+	int attempt                      = 0;
+	int compressed                   = 0;
+	int function_index               = 0;
+	int has_failed                   = 0;
+	int result                       = 0;
+
+	/* Initialize test
+	 */
+	result = scca_test_get_narrow_source(
+	          source,
+	          narrow_source,
+	          256,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Fail every allocation of libscca_file_initialize in turn
+	 */
+	for( attempt = 0;
+	     attempt < 64;
+	     attempt++ )
+	{
+		scca_test_malloc_attempts_before_fail = attempt;
+
+		result = libscca_file_initialize(
+		          &file,
+		          &error );
+
+		has_failed = ( scca_test_malloc_attempts_before_fail == -1 );
+
+		scca_test_malloc_attempts_before_fail = -1;
+
+		if( has_failed == 0 )
+		{
+			break;
+		}
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NULL(
+		 "file",
+		 file );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( compressed = 0;
+	     compressed <= 1;
+	     compressed++ )
+	{
+		file_data = scca_test_data_generate_prefetch_file(
+		             SCCA_TEST_PREFETCH_VARIANT_V30_1,
+		             compressed,
+		             &file_data_size,
+		             &error );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "file_data",
+		 file_data );
+
+		for( function_index = 0;
+		     function_index < number_of_functions;
+		     function_index++ )
+		{
+			for( attempt = 0;
+			     attempt < 512;
+			     attempt++ )
+			{
+				result = scca_test_open_file_io_handle(
+				          &file_io_handle,
+				          file_data,
+				          file_data_size,
+				          &error );
+
+				SCCA_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				*( attempts_before_fail[ function_index ] ) = attempt;
+
+				result = libscca_file_open_file_io_handle(
+				          file,
+				          file_io_handle,
+				          LIBSCCA_OPEN_READ,
+				          &error );
+
+				has_failed = ( *( attempts_before_fail[ function_index ] ) == -1 );
+
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				if( has_failed != 0 )
+				{
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					SCCA_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+				else
+				{
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					result = libscca_file_close(
+					          file,
+					          &error );
+
+					SCCA_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 0 );
+				}
+				result = scca_test_close_file_io_handle(
+				          &file_io_handle,
+				          &error );
+
+				SCCA_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 0 );
+
+				if( has_failed == 0 )
+				{
+					break;
+				}
+			}
+			SCCA_TEST_ASSERT_EQUAL_INT(
+			 "has_failed",
+			 has_failed,
+			 0 );
+		}
+		memory_free(
+		 file_data );
+
+		file_data = NULL;
+	}
+	/* Fail every allocation of libscca_file_open in turn
+	 */
+	for( attempt = 0;
+	     attempt < 512;
+	     attempt++ )
+	{
+		scca_test_malloc_attempts_before_fail = attempt;
+
+		result = libscca_file_open(
+		          file,
+		          narrow_source,
+		          LIBSCCA_OPEN_READ,
+		          &error );
+
+		has_failed = ( scca_test_malloc_attempts_before_fail == -1 );
+
+		scca_test_malloc_attempts_before_fail = -1;
+
+		if( has_failed == 0 )
+		{
+			break;
+		}
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "has_failed",
+	 has_failed,
+	 0 );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_file_close(
+	          file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libscca_file_free(
+	          &file,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	scca_test_malloc_attempts_before_fail  = -1;
+	scca_test_realloc_attempts_before_fail = -1;
+	scca_test_memcpy_attempts_before_fail  = -1;
+	scca_test_memset_attempts_before_fail  = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file != NULL )
+	{
+		libscca_file_free(
+		 &file,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( file_data != NULL )
+	{
+		memory_free(
+		 file_data );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_SCCA_TEST_MEMORY ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
@@ -3807,6 +5510,35 @@ int main(
 		SCCA_TEST_RUN(
 		 "libscca_file_open_read",
 		 scca_test_file_open_read );
+
+		SCCA_TEST_RUN(
+		 "libscca_file_open_read",
+		 scca_test_file_open_read_patched_data );
+
+		SCCA_TEST_RUN(
+		 "libscca_file_open_file_io_handle",
+		 scca_test_file_open_file_io_handle_with_io_errors );
+
+		SCCA_TEST_RUN(
+		 "libscca_file_close",
+		 scca_test_file_close_errors );
+
+		SCCA_TEST_RUN(
+		 "libscca_file_free",
+		 scca_test_file_free_errors );
+
+		SCCA_TEST_RUN(
+		 "libscca_file_open_read",
+		 scca_test_file_internal_value_errors );
+
+#if defined( HAVE_SCCA_TEST_MEMORY )
+
+		SCCA_TEST_RUN_WITH_ARGS(
+		 "libscca_file_open_file_io_handle",
+		 scca_test_file_open_with_memory_errors,
+		 source );
+
+#endif /* defined( HAVE_SCCA_TEST_MEMORY ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 

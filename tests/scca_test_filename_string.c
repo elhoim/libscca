@@ -269,6 +269,105 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libscca_filename_string get functions without a filename string
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_filename_string_get_without_filename_string(
+     void )
+{
+	uint16_t utf16_string[ 8 ] = { 0 };
+	uint8_t utf8_string[ 8 ]   = { 0 };
+
+	libcerror_error_t *error   = NULL;
+	size_t string_size         = 1;
+	int result                 = 0;
+
+	result = libscca_filename_string_get_utf8_string_size(
+	          NULL,
+	          &string_size,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_filename_string_get_utf8_string(
+	          NULL,
+	          utf8_string,
+	          8,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_filename_string_get_utf16_string_size(
+	          NULL,
+	          &string_size,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_filename_string_get_utf16_string(
+	          NULL,
+	          utf16_string,
+	          8,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	SCCA_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
 /* The main program
@@ -295,6 +394,10 @@ int main(
 	SCCA_TEST_RUN(
 	 "libscca_filename_string_free",
 	 scca_test_filename_string_free );
+
+	SCCA_TEST_RUN(
+	 "libscca_filename_string_get_utf8_string",
+	 scca_test_filename_string_get_without_filename_string );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 

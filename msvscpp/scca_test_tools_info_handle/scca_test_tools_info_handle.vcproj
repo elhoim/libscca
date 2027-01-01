@@ -188,6 +188,14 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\scca_test_data.c"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\scca_test_function_hooks.c"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\scca_test_memory.c"
 				>
 			</File>
@@ -211,6 +219,14 @@
 			</File>
 			<File
 				RelativePath="..\..\sccatools\sccainput.h"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\scca_test_data.h"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\scca_test_function_hooks.h"
 				>
 			</File>
 			<File

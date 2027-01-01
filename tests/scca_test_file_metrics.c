@@ -1654,6 +1654,187 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libscca_internal_file_metrics_free and libscca_file_metrics_read_data
+ * functions with invalid values
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_file_metrics_invalid_values(
+     void )
+{
+	uint8_t entry_data[ 32 ]                     = { 0 };
+
+	libcerror_error_t *error                     = NULL;
+	libscca_file_metrics_t *file_metrics         = NULL;
+	libscca_filename_strings_t *filename_strings = NULL;
+	libscca_io_handle_t *io_handle               = NULL;
+	int result                                   = 0;
+
+	result = libscca_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_filename_strings_initialize(
+	          &filename_strings,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_file_metrics_initialize(
+	          &file_metrics,
+	          filename_strings,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	io_handle->format_version = 17;
+
+	/* A version 17 entry is 20 bytes of size
+	 */
+	result = libscca_file_metrics_read_data(
+	          file_metrics,
+	          io_handle,
+	          entry_data,
+	          19,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	io_handle->format_version = 30;
+
+	/* A version 30 entry is 32 bytes of size
+	 */
+	result = libscca_file_metrics_read_data(
+	          file_metrics,
+	          io_handle,
+	          entry_data,
+	          31,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_internal_file_metrics_free(
+	          NULL,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_internal_file_metrics_free(
+	          (libscca_internal_file_metrics_t **) &file_metrics,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_filename_strings_free(
+	          &filename_strings,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libscca_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_metrics != NULL )
+	{
+		libscca_internal_file_metrics_free(
+		 (libscca_internal_file_metrics_t **) &file_metrics,
+		 NULL );
+	}
+	if( filename_strings != NULL )
+	{
+		libscca_filename_strings_free(
+		 &filename_strings,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libscca_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
 /* The main program
@@ -1676,6 +1857,10 @@ int main(
 	SCCA_TEST_RUN(
 	 "libscca_file_metrics_initialize",
 	 scca_test_file_metrics_initialize );
+
+	SCCA_TEST_RUN(
+	 "libscca_file_metrics_read_data",
+	 scca_test_file_metrics_invalid_values );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 

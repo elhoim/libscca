@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <narrow_string.h>
 #include <system_string.h>
 #include <types.h>
@@ -30,10 +31,12 @@
 #include <stdlib.h>
 #endif
 
+#include "scca_test_functions.h"
 #include "scca_test_libbfio.h"
 #include "scca_test_libcerror.h"
 #include "scca_test_libclocale.h"
 #include "scca_test_libuna.h"
+#include "scca_test_unused.h"
 
 /* Retrieves source as a narrow string
  * Returns 1 if successful or -1 on error
@@ -560,3 +563,294 @@ int scca_test_close_file_io_handle(
 	return( result );
 }
 
+/* The failing file IO handle operation and the number of calls of that
+ * operation that succeed before one fails, -1 represents that no call fails
+ */
+int scca_test_file_io_failing_operation    = SCCA_TEST_FILE_IO_OPERATION_NONE;
+int scca_test_file_io_attempts_before_fail = -1;
+
+typedef struct scca_test_file_io_handle scca_test_file_io_handle_t;
+
+struct scca_test_file_io_handle
+{
+	/* The data
+	 */
+	const uint8_t *data;
+
+	/* The data size
+	 */
+	size_t data_size;
+
+	/* The current offset
+	 */
+	off64_t offset;
+
+	/* Value to indicate the handle is open
+	 */
+	int is_open;
+};
+
+/* Determines if a call of an operation of the failing file IO handle should fail
+ * Returns 1 if the call should fail or 0 if not
+ */
+static int scca_test_file_io_handle_should_fail(
+            int operation,
+            libcerror_error_t **error )
+{
+	static char *function = "scca_test_file_io_handle_should_fail";
+
+	if( scca_test_file_io_failing_operation != operation )
+	{
+		return( 0 );
+	}
+	if( scca_test_file_io_attempts_before_fail > 0 )
+	{
+		scca_test_file_io_attempts_before_fail--;
+
+		return( 0 );
+	}
+	if( scca_test_file_io_attempts_before_fail != 0 )
+	{
+		return( 0 );
+	}
+	scca_test_file_io_attempts_before_fail = -1;
+
+	libcerror_error_set(
+	 error,
+	 LIBCERROR_ERROR_DOMAIN_IO,
+	 LIBCERROR_IO_ERROR_GENERIC,
+	 "%s: operation: %d failed.",
+	 function,
+	 operation );
+
+	return( 1 );
+}
+
+/* Frees the IO handle of a failing file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+static int scca_test_file_io_handle_free(
+            intptr_t **io_handle,
+            libcerror_error_t **error )
+{
+	if( *io_handle != NULL )
+	{
+		memory_free(
+		 *io_handle );
+
+		*io_handle = NULL;
+	}
+	if( scca_test_file_io_handle_should_fail(
+	     SCCA_TEST_FILE_IO_OPERATION_FREE,
+	     error ) != 0 )
+	{
+		return( -1 );
+	}
+	return( 1 );
+}
+
+/* Opens a failing file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+static int scca_test_file_io_handle_open(
+            intptr_t *io_handle,
+            int access_flags SCCA_TEST_ATTRIBUTE_UNUSED,
+            libcerror_error_t **error )
+{
+	SCCA_TEST_UNREFERENCED_PARAMETER( access_flags )
+
+	if( scca_test_file_io_handle_should_fail(
+	     SCCA_TEST_FILE_IO_OPERATION_OPEN,
+	     error ) != 0 )
+	{
+		return( -1 );
+	}
+	( (scca_test_file_io_handle_t *) io_handle )->is_open = 1;
+	( (scca_test_file_io_handle_t *) io_handle )->offset  = 0;
+
+	return( 1 );
+}
+
+/* Closes a failing file IO handle
+ * Returns 0 if successful or -1 on error
+ */
+static int scca_test_file_io_handle_close(
+            intptr_t *io_handle,
+            libcerror_error_t **error )
+{
+	( (scca_test_file_io_handle_t *) io_handle )->is_open = 0;
+
+	if( scca_test_file_io_handle_should_fail(
+	     SCCA_TEST_FILE_IO_OPERATION_CLOSE,
+	     error ) != 0 )
+	{
+		return( -1 );
+	}
+	return( 0 );
+}
+
+/* Reads from a failing file IO handle
+ * Returns the number of bytes read or -1 on error
+ */
+static ssize_t scca_test_file_io_handle_read(
+                intptr_t *io_handle,
+                uint8_t *buffer,
+                size_t size,
+                libcerror_error_t **error )
+{
+	scca_test_file_io_handle_t *test_io_handle = (scca_test_file_io_handle_t *) io_handle;
+	size_t read_size                           = 0;
+
+	if( scca_test_file_io_handle_should_fail(
+	     SCCA_TEST_FILE_IO_OPERATION_READ,
+	     error ) != 0 )
+	{
+		return( -1 );
+	}
+	if( test_io_handle->offset < (off64_t) test_io_handle->data_size )
+	{
+		read_size = test_io_handle->data_size - (size_t) test_io_handle->offset;
+
+		if( read_size > size )
+		{
+			read_size = size;
+		}
+		if( memory_copy(
+		     buffer,
+		     &( test_io_handle->data[ test_io_handle->offset ] ),
+		     read_size ) == NULL )
+		{
+			return( -1 );
+		}
+		test_io_handle->offset += read_size;
+	}
+	return( (ssize_t) read_size );
+}
+
+/* Seeks an offset in a failing file IO handle
+ * Returns the offset or -1 on error
+ */
+static off64_t scca_test_file_io_handle_seek_offset(
+                intptr_t *io_handle,
+                off64_t offset,
+                int whence,
+                libcerror_error_t **error )
+{
+	scca_test_file_io_handle_t *test_io_handle = (scca_test_file_io_handle_t *) io_handle;
+
+	if( scca_test_file_io_handle_should_fail(
+	     SCCA_TEST_FILE_IO_OPERATION_SEEK,
+	     error ) != 0 )
+	{
+		return( -1 );
+	}
+	if( whence == SEEK_CUR )
+	{
+		offset += test_io_handle->offset;
+	}
+	else if( whence == SEEK_END )
+	{
+		offset += (off64_t) test_io_handle->data_size;
+	}
+	test_io_handle->offset = offset;
+
+	return( offset );
+}
+
+/* Determines if a failing file IO handle is open
+ * Returns 1 if open, 0 if not or -1 on error
+ */
+static int scca_test_file_io_handle_is_open(
+            intptr_t *io_handle,
+            libcerror_error_t **error )
+{
+	if( scca_test_file_io_handle_should_fail(
+	     SCCA_TEST_FILE_IO_OPERATION_IS_OPEN,
+	     error ) != 0 )
+	{
+		return( -1 );
+	}
+	return( ( (scca_test_file_io_handle_t *) io_handle )->is_open );
+}
+
+/* Retrieves the size of a failing file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+static int scca_test_file_io_handle_get_size(
+            intptr_t *io_handle,
+            size64_t *size,
+            libcerror_error_t **error )
+{
+	if( scca_test_file_io_handle_should_fail(
+	     SCCA_TEST_FILE_IO_OPERATION_GET_SIZE,
+	     error ) != 0 )
+	{
+		return( -1 );
+	}
+	*size = (size64_t) ( (scca_test_file_io_handle_t *) io_handle )->data_size;
+
+	return( 1 );
+}
+
+/* Creates a file IO handle of which an operation can be made to fail
+ * The handle is not opened and the data is not copied
+ * Returns 1 if successful or -1 on error
+ */
+int scca_test_initialize_failing_file_io_handle(
+     libbfio_handle_t **file_io_handle,
+     const uint8_t *data,
+     size_t data_size,
+     libcerror_error_t **error )
+{
+	scca_test_file_io_handle_t *io_handle = NULL;
+	static char *function                 = "scca_test_initialize_failing_file_io_handle";
+
+	io_handle = memory_allocate_structure(
+	             scca_test_file_io_handle_t );
+
+	if( io_handle == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_INSUFFICIENT,
+		 "%s: unable to create IO handle.",
+		 function );
+
+		return( -1 );
+	}
+	io_handle->data      = data;
+	io_handle->data_size = data_size;
+	io_handle->offset    = 0;
+	io_handle->is_open   = 0;
+
+	if( libbfio_handle_initialize(
+	     file_io_handle,
+	     (intptr_t *) io_handle,
+	     &scca_test_file_io_handle_free,
+	     NULL,
+	     &scca_test_file_io_handle_open,
+	     &scca_test_file_io_handle_close,
+	     &scca_test_file_io_handle_read,
+	     NULL,
+	     &scca_test_file_io_handle_seek_offset,
+	     NULL,
+	     &scca_test_file_io_handle_is_open,
+	     &scca_test_file_io_handle_get_size,
+	     LIBBFIO_FLAG_IO_HANDLE_MANAGED,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_INITIALIZE_FAILED,
+		 "%s: unable to create file IO handle.",
+		 function );
+
+		memory_free(
+		 io_handle );
+
+		return( -1 );
+	}
+	return( 1 );
+}

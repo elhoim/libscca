@@ -55,6 +55,7 @@ check_PROGRAMS = \
 	scca_test_tools_info_handle \
 	scca_test_tools_output \
 	scca_test_tools_path_string \
+	scca_test_tools_sccainfo \
 	scca_test_tools_sccainput \
 	scca_test_tools_signal \
 	scca_test_volume_information
@@ -191,6 +192,8 @@ scca_test_file_SOURCES = \
 	scca_test_unused.h
 
 scca_test_file_LDADD = \
+	@LIBFDATA_LIBADD@ \
+	@LIBFCACHE_LIBADD@ \
 	@LIBBFIO_LIBADD@ \
 	@LIBCPATH_LIBADD@ \
 	@LIBCFILE_LIBADD@ \
@@ -261,6 +264,7 @@ scca_test_filename_strings_SOURCES = \
 	scca_test_unused.h
 
 scca_test_filename_strings_LDADD = \
+	@LIBCDATA_LIBADD@ \
 	../libscca/libscca.la \
 	@LIBCERROR_LIBADD@
 
@@ -347,6 +351,7 @@ scca_test_tools_info_handle_SOURCES = \
 	../sccatools/path_string.c ../sccatools/path_string.h \
 	../sccatools/sccainput.c ../sccatools/sccainput.h \
 	scca_test_data.c scca_test_data.h \
+	scca_test_function_hooks.c scca_test_function_hooks.h \
 	scca_test_libcerror.h \
 	scca_test_macros.h \
 	scca_test_memory.c scca_test_memory.h \
@@ -355,6 +360,7 @@ scca_test_tools_info_handle_SOURCES = \
 
 scca_test_tools_info_handle_LDADD = \
 	@LIBFDATETIME_LIBADD@ \
+	@LIBCDATA_LIBADD@ \
 	@LIBUNA_LIBADD@ \
 	@LIBCLOCALE_LIBADD@ \
 	../libscca/libscca.la \
@@ -362,6 +368,7 @@ scca_test_tools_info_handle_LDADD = \
 
 scca_test_tools_output_SOURCES = \
 	../sccatools/sccatools_output.c ../sccatools/sccatools_output.h \
+	scca_test_function_hooks.c scca_test_function_hooks.h \
 	scca_test_libcerror.h \
 	scca_test_macros.h \
 	scca_test_tools_output.c \
@@ -374,6 +381,7 @@ scca_test_tools_output_LDADD = \
 
 scca_test_tools_path_string_SOURCES = \
 	../sccatools/path_string.c ../sccatools/path_string.h \
+	scca_test_function_hooks.c scca_test_function_hooks.h \
 	scca_test_libcerror.h \
 	scca_test_libcpath.h \
 	scca_test_macros.h \
@@ -385,6 +393,36 @@ scca_test_tools_path_string_LDADD = \
 	@LIBUNA_LIBADD@ \
 	../libscca/libscca.la \
 	@LIBCERROR_LIBADD@
+
+scca_test_tools_sccainfo_SOURCES = \
+	../sccatools/info_handle.c ../sccatools/info_handle.h \
+	../sccatools/path_string.c ../sccatools/path_string.h \
+	../sccatools/sccainfo.c \
+	../sccatools/sccainput.c ../sccatools/sccainput.h \
+	../sccatools/sccatools_getopt.c ../sccatools/sccatools_getopt.h \
+	../sccatools/sccatools_output.c ../sccatools/sccatools_output.h \
+	../sccatools/sccatools_signal.c ../sccatools/sccatools_signal.h \
+	scca_test_data.c scca_test_data.h \
+	scca_test_function_hooks.c scca_test_function_hooks.h \
+	scca_test_libcerror.h \
+	scca_test_macros.h \
+	scca_test_memory.c scca_test_memory.h \
+	scca_test_tools_sccainfo.c \
+	scca_test_unused.h
+
+scca_test_tools_sccainfo_CPPFLAGS = \
+	$(AM_CPPFLAGS) \
+	-Dmain=sccainfo_main \
+	-Dwmain=sccainfo_main
+
+scca_test_tools_sccainfo_LDADD = \
+	@LIBFDATETIME_LIBADD@ \
+	@LIBUNA_LIBADD@ \
+	@LIBCNOTIFY_LIBADD@ \
+	@LIBCLOCALE_LIBADD@ \
+	../libscca/libscca.la \
+	@LIBCERROR_LIBADD@ \
+	@LIBINTL@
 
 scca_test_tools_sccainput_SOURCES = \
 	../sccatools/sccainput.c ../sccatools/sccainput.h \

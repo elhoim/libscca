@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -1182,6 +1183,336 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libscca_filename_strings functions with invalid internal values
+ * Returns 1 if successful or 0 if not
+ */
+int scca_test_filename_strings_invalid_values(
+     void )
+{
+	uint8_t filename_data[ 4 ]                   = { 'A', 0, 0, 0 };
+
+	libcdata_array_t *strings_array              = NULL;
+	libcerror_error_t *error                     = NULL;
+	libscca_filename_strings_t *filename_strings = NULL;
+	uint8_t *data                                = NULL;
+	int filename_index                           = -1;
+	int number_of_filenames                      = 0;
+	int entry_index                              = 0;
+	int result                                   = 0;
+
+	result = libscca_filename_strings_initialize(
+	          &filename_strings,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Without a strings array
+	 */
+	strings_array                   = filename_strings->strings_array;
+	filename_strings->strings_array = NULL;
+
+	result = libscca_filename_strings_clear(
+	          filename_strings,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_filename_strings_read_data(
+	          filename_strings,
+	          filename_data,
+	          4,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libscca_filename_strings_get_index_by_offset(
+	          filename_strings,
+	          0,
+	          &filename_index,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	filename_strings->strings_array = strings_array;
+	strings_array                   = NULL;
+
+	/* With data that was already read
+	 */
+	filename_strings->data = filename_data;
+
+	result = libscca_filename_strings_read_stream(
+	          filename_strings,
+	          NULL,
+	          NULL,
+	          0,
+	          4,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "filename_strings->data == filename_data",
+	 (int) ( filename_strings->data == filename_data ),
+	 1 );
+
+	filename_strings->data = NULL;
+
+	/* With a missing filename string
+	 */
+	result = libcdata_array_append_entry(
+	          filename_strings->strings_array,
+	          &entry_index,
+	          NULL,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_filename_strings_get_index_by_offset(
+	          filename_strings,
+	          0,
+	          &filename_index,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "filename_index",
+	 filename_index,
+	 -1 );
+
+	/* With the maximum number of filename strings and more than that, which are
+	 * strings that only consist of an end-of-string character
+	 */
+	data = (uint8_t *) memory_allocate(
+	                    sizeof( uint8_t ) * 2 * 8200 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "data",
+	 data );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memory_set(
+	  data,
+	  0,
+	  sizeof( uint8_t ) * 2 * 8200 ) );
+
+	result = libscca_filename_strings_read_data(
+	          filename_strings,
+	          data,
+	          2 * 8192,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libscca_filename_strings_get_number_of_filenames(
+	          filename_strings,
+	          &number_of_filenames,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_filenames",
+	 number_of_filenames,
+	 8192 );
+
+	result = libscca_filename_strings_read_data(
+	          filename_strings,
+	          data,
+	          2 * 8194,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	SCCA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_SCCA_TEST_MEMORY )
+
+	/* With realloc failing while the strings array of new filename strings grows
+	 */
+	result = libscca_filename_strings_free(
+	          &filename_strings,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libscca_filename_strings_initialize(
+	          &filename_strings,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	scca_test_realloc_attempts_before_fail = 0;
+
+	result = libscca_filename_strings_read_data(
+	          filename_strings,
+	          data,
+	          2 * 1024,
+	          &error );
+
+	if( scca_test_realloc_attempts_before_fail != -1 )
+	{
+		scca_test_realloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		SCCA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		SCCA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_SCCA_TEST_MEMORY ) */
+
+	memory_free(
+	 data );
+
+	data = NULL;
+
+	result = libscca_filename_strings_free(
+	          &filename_strings,
+	          &error );
+
+	SCCA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	SCCA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( data != NULL )
+	{
+		memory_free(
+		 data );
+	}
+	if( filename_strings != NULL )
+	{
+		/* Restore the values that were replaced so they are freed
+		 */
+		if( strings_array != NULL )
+		{
+			filename_strings->strings_array = strings_array;
+		}
+		if( filename_strings->data == filename_data )
+		{
+			filename_strings->data = NULL;
+		}
+		libscca_filename_strings_free(
+		 &filename_strings,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
 /* The main program
@@ -1228,6 +1559,10 @@ int main(
 	SCCA_TEST_RUN(
 	 "libscca_filename_strings_get_filenames",
 	 scca_test_filename_strings_get_filenames );
+
+	SCCA_TEST_RUN(
+	 "libscca_filename_strings_read_data",
+	 scca_test_filename_strings_invalid_values );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBSCCA_DLL_IMPORT ) */
 
